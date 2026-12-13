@@ -1,0 +1,100 @@
+#!/bin/sh /etc/rc.common
+# CLNC免流 v2 (OpenWrt port).
+# Modes: baidu 百度直连 / caixin 彩信直连 / uc UC动态(联通) /
+#        wangka 王卡动态(联通) / dianxin_domain 电信域名 /
+#        dianxin_unicom 电信联通
+# Global TUN (default): second procd instance (clnc-rules.sh) waits
+# for tunDev, marks LAN/local traffic fwmark 999 -> table 101 ->
+# tunDev (clnc itself bypasses via gid 3004; loopback/LAN/private/
+# Tailscale bypass). Socks5 1081 / TCP 6650 / DNS 6653 always listen.
+
+START=99
+STOP=10
+USE_PROCD=1
+
+CLNC_GID=3004
+CLNC_TABLE=101
+
+clear_rules() {
+	nft delete table inet clnc 2>/dev/null
+	while ip rule del pref 99 2>/dev/null; do :; done
+	while ip -6 rule del pref 99 2>/dev/null; do :; done
+	ip route flush table $CLNC_TABLE 2>/dev/null
+}
+
+start_service() {
+	local enable mode baidu_ip cns_server cns_passwd
+	local hunxiao uc_server uc_auth wangka_ip ml_host dest_host
+	local global ipv6 conf
+	config_load clnc
+	config_get enable main enable 0
+	[ "$enable" = "1" ] || return 0
+	config_get mode main mode baidu
+	config_get main custom
+	config_get baidu_ip main baidu_ip 157.0.146.158
+	config_get cns_server main cns_server 47.92.236.62:50001
+	config_get cns_passwd main cns_passwd 0000
+	config_get hunxiao main hunxiao dm.toutiao.com
+	config_get uc_server main uc_server 101.71.140.5:8128
+	config_get uc_auth main uc_auth 'dWMxMC43LjE2My4xNDQ6MWY0N2QzZWY1M2IwMzU0NDM0NTFjN2VlNzg3M2ZmMzg='
+	config_get wangka_ip main wangka_ip 157.255.173.182
+	config_get ml_host main ml_host dns.weixin.qq.com
+	config_get dest_host main dest_host cloudnproxy.n.shifen.com
+	config_get global main global 1
+	config_get ipv6 main ipv6 deny
+
+	case "$mode" in
+		caixin|uc|wangka|dianxin_domain|dianxin_unicom) conf=/etc/clnc/$mode.conf ;;
+		*) conf=/etc/clnc/baidu.conf ;;
+	esac
+	[ -f "$conf" ] || return 1
+
+	# sed-escape values that may contain / & |
+	esc() { printf '%s' "$1" | sed -e 's/[\/&|]/\\&/g'; }
+	if [ "$global" = "1" ]; then
+		sed -e "s/__BAIDU_IP__/$(esc "$baidu_ip")/g" \
+		    -e "s/__CNS_SERVER__/$(esc "$cns_server")/g" \
+		    -e "s/__CNS_PASSWD__/$(esc "$cns_passwd")/g" \
+		    -e "s/__HUNXIAO__/$(esc "$hunxiao")/g" \
+		    -e "s/__UC_SERVER__/$(esc "$uc_server")/g" \
+		    -e "s/__UC_AUTH__/$(esc "$uc_auth")/g" \
+		    -e "s/__WANGKA_IP__/$(esc "$wangka_ip")/g" \
+		    -e "s/__ML_HOST__/$(esc "$ml_host")/g" \
+		    -e "s/__DEST_HOST__/$(esc "$dest_host")/g" \
+		    "$conf" > /var/run/clnc.conf
+	else
+		sed -e "s/__BAIDU_IP__/$(esc "$baidu_ip")/g" \
+		    -e "s/__CNS_SERVER__/$(esc "$cns_server")/g" \
+		    -e "s/__CNS_PASSWD__/$(esc "$cns_passwd")/g" \
+		    -e "s/__HUNXIAO__/$(esc "$hunxiao")/g" \
+		    -e "s/__UC_SERVER__/$(esc "$uc_server")/g" \
+		    -e "s/__UC_AUTH__/$(esc "$uc_auth")/g" \
+		    -e "s/__WANGKA_IP__/$(esc "$wangka_ip")/g" \
+		    -e "s/__ML_HOST__/$(esc "$ml_host")/g" \
+		    -e "s/__DEST_HOST__/$(esc "$dest_host")/g" \
+		    -e '/^Tun {/,/^}/d' \
+		    "$conf" > /var/run/clnc.conf
+	fi
+
+	procd_open_instance core
+	procd_set_param command /usr/bin/clnc -c /var/run/clnc.conf -p /var/run/clnc.pid -g $CLNC_GID -d
+	procd_set_param respawn 3600 5 5
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+
+	if [ "$global" = "1" ]; then
+		procd_open_instance rules
+		procd_set_param command /usr/libexec/clnc-rules.sh "$ipv6"
+		procd_set_param respawn 3600 5 5
+		procd_close_instance
+	fi
+}
+
+stop_service() {
+	clear_rules
+}
+
+service_triggers() {
+	procd_add_reload_trigger clnc
+}

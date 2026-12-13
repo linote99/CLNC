@@ -1,0 +1,1 @@
+{"admin/services/clnc": {"action": {"path": "clnc/config", "type": "view"}, "depends": {"acl": ["luci-app-clnc"]}, "order": 61, "title": "CLNC免流"}, "admin/services/clnc/config": {"action": {"path": "clnc/config", "type": "view"}, "order": 10, "title": "设置"}, "admin/services/clnc/edit": {"action": {"path": "clnc/edit", "type": "view"}, "order": 20, "title": "配置编辑"}}

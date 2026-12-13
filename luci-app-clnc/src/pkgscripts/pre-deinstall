@@ -1,0 +1,4 @@
+#!/bin/sh
+/etc/init.d/clnc stop 2>/dev/null
+/etc/init.d/clnc disable 2>/dev/null
+exit 0
