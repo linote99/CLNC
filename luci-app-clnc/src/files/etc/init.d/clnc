@@ -17,6 +17,14 @@ CLNC_TABLE=101
 
 clear_rules() {
 	nft delete table inet clnc 2>/dev/null
+	# remove fw4 inserts made by clnc-rules.sh (tagged clnc-*)
+	for chain in forward srcnat; do
+		nft -a list chain inet fw4 $chain 2>/dev/null | \
+			grep 'comment "clnc-' | sed -n 's/.*handle \([0-9]*\)$/\1/p' | \
+			while read -r h; do
+				nft delete rule inet fw4 $chain handle $h 2>/dev/null
+			done
+	done
 	while ip rule del pref 99 2>/dev/null; do :; done
 	while ip -6 rule del pref 99 2>/dev/null; do :; done
 	ip route flush table $CLNC_TABLE 2>/dev/null
@@ -28,7 +36,13 @@ start_service() {
 	local global ipv6 conf
 	config_load clnc
 	config_get enable main enable 0
-	[ "$enable" = "1" ] || return 0
+	# procd reload-to-disabled kills instances without calling
+	# stop_service, so clear leftover marking rules here too,
+	# otherwise LAN traffic is fwmarked into an empty table 101.
+	if [ "$enable" != "1" ]; then
+		clear_rules
+		return 0
+	fi
 	config_get mode main mode baidu
 	config_get main custom
 	config_get baidu_ip main baidu_ip 157.0.146.158

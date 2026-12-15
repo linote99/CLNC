@@ -1,10 +1,15 @@
-# luci-app-clnc 2.0.9
+# luci-app-clnc 2.0.10
 
 CLNC免流 OpenWrt 插件 v2，结合 li 提供的免流模块合集（10 个模块）重写。
 核心为官方 mmmdbybyd/CLNC v1.2 linux_arm64 静态二进制
 (https://github.com/mmmdbybyd/CLNC/releases/tag/v1.2, md5 2686fe0b87b384d8f262eaa2dc03fa6b)。
 合集里的二进制不使用（tiny/clnc 安卓版全是 32 位 ARM，MU300 内核无
 CONFIG_COMPAT 跑不了），只引用改写其配置文本。
+
+2.0.10 修复：停用时清理 nft 引流规则（此前 procd reload 到禁用
+不走 stop_service，残留 fwmark 规则把局域网流量送进空路由表，
+WiFi 客户端没网）；全局 TUN 下局域网转发被 fw4 防火墙丢弃（tunDev 不在任何 zone、forward 链 policy drop，此前只有设备本身能走免流、WiFi 客户端没网），rules 守护现在往 fw4 插入LAN<->tunDev 放行 + masquerade，停用时一并清理；LuCI 的启用/全局 TUN 选项取消勾选时写 0
+而不是删除选项（此前 global 选项被删后默认 1，全局模式关不掉）。
 
 ## 模式（LuCI 服务 -> CLNC免流 切换）
 - 百度直连（联通）：clnc v6.11 包联通百度配置，TCP 走百度云加速 CONNECT
@@ -13,6 +18,12 @@ CONFIG_COMPAT 跑不了），只引用改写其配置文本。
 - 王卡动态（联通）：同合集 clnc_王卡动态(联通)，QQ浏览器代理 + Q-GUID/Q-TOKEN
 - 电信域名：同合集 clnc_电信域名，目标 cloudnproxy.n.shifen.com:443
 - 电信联通：同合集 clnc_电信联通，百度 IP CONNECT
+
+注意 APN：彩信直连走电信 WAP 网关 10.0.0.200:80、伪造 Host
+mmsc.vnet.mobi，模组 APN 为 ctnet 时该内网地址一般不通，需把
+模组 APN 改为 ctwap 才能用此模式；改 APN 会影响整机上网
+（网速/NAT/公网访问），慎改。百度直连（联通）等其他模式不需
+要改 APN，正常 APN 即可。插件本身不修改 APN。
 
 ## 百度 IP
 首页只选免流模式；IP/CNS 等在「配置编辑」页直接改配置文件（占位符可切换为真实值查看，推荐 IP 以文本列在该页）。
@@ -50,8 +61,3 @@ uci set clnc.main.enable=1; uci commit clnc; /etc/init.d/clnc restart
 curl https://ip.sb            # 全局模式出口应为百度代理段
 nslookup ip.sb 8.8.8.8        # UDP DNS 经 CNS
 # 是否真免流计费以运营商流量查询为准，插件只负责通道
-
-## 构建
-核心二进制不入库：从官方 mmmdbybyd/CLNC v1.2 Release 下载 linux_arm64 版，
-放到 src/files/usr/bin/clnc（chmod 755），再用 apk-tools mkpkg 打包
-（arch aarch64_generic，stage 目录 755、文件 644，脚本 755）。

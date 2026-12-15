@@ -48,7 +48,8 @@ return view.extend({
 		};
 
 		var s = m.section(form.NamedSection, 'main', 'clnc', '设置');
-		var mode = opt(s, form.ListValue, 'mode', '免流模式');
+		var mode = opt(s, form.ListValue, 'mode', '免流模式',
+			'彩信直连走电信 WAP 网关 10.0.0.200:80、伪造 Host mmsc.vnet.mobi，模组 APN 为 ctnet 时该内网地址一般不通，需把模组 APN 改为 ctwap 才能用（改 APN 会影响整机上网的网速/NAT/公网访问）；百度直连等其他模式不需要改 APN。插件本身不修改 APN。');
 		mode.value('baidu', '百度直连（联通）');
 		mode.value('caixin', '彩信直连（电信 WAP 网关）');
 		mode.value('uc', 'UC动态（联通）');
@@ -58,9 +59,13 @@ return view.extend({
 		var v6 = opt(s, form.ListValue, 'ipv6', 'IPv6');
 		v6.value('deny', '禁网（防跳）');
 		v6.value('allow', '放行直连');
-		opt(s, form.Flag, 'global', '全局 TUN 模式',
+		var gl = opt(s, form.Flag, 'global', '全局 TUN 模式',
 			'开启后本机与局域网流量全部走免流（UDP 经 CNS）；关闭则只开 socks5 1081。');
-		opt(s, form.Flag, 'enable', '启用');
+		gl.rmempty = false;
+		gl.default = '1';
+		var en = opt(s, form.Flag, 'enable', '启用');
+		en.rmempty = false;
+		en.default = '0';
 
 		return m.render();
 	}

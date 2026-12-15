@@ -11,7 +11,23 @@ GID=3004
 MARK=999
 TABLE=101
 
+# fw4 forward chain is policy-drop and tunDev is in no zone, so
+# LAN->tunDev forwarding is dropped unless we insert accepts into
+# fw4 itself (a separate table's accept does not override fw4 drop).
+# Also masquerade LAN sources into tunDev. fw4 reload wipes these,
+# so check+reinsert on every loop. Rules tagged comment "clnc-*"
+# for cleanup in init clear_rules.
+apply_fw4() {
+	nft list chain inet fw4 forward 2>/dev/null | grep -q 'clnc-lan-tun' || \
+		nft insert rule inet fw4 forward iifname "br-lan" oifname "tunDev" accept comment "clnc-lan-tun" 2>/dev/null
+	nft list chain inet fw4 forward 2>/dev/null | grep -q 'clnc-tun-lan' || \
+		nft insert rule inet fw4 forward iifname "tunDev" oifname "br-lan" accept comment "clnc-tun-lan" 2>/dev/null
+	nft list chain inet fw4 srcnat 2>/dev/null | grep -q 'clnc-nat' || \
+		nft insert rule inet fw4 srcnat oifname "tunDev" masquerade comment "clnc-nat" 2>/dev/null
+}
+
 apply_rules() {
+	apply_fw4
 	ip link set tunDev up 2>/dev/null
 	ip route replace default dev tunDev table $TABLE 2>/dev/null
 	ip rule add fwmark $MARK lookup $TABLE pref 99 2>/dev/null
